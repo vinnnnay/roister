@@ -23,6 +23,7 @@ import {
   Users,
 } from "lucide-react";
 import { AppShell } from "@/components/AppShell";
+import { PromptLabPanel } from "@/components/PromptLabPanel";
 import { StatusBadge } from "@/components/StatusBadge";
 import { uploadCsvInChunks } from "@/lib/csv/client-upload";
 
@@ -337,7 +338,10 @@ export default function CampaignDetailPage() {
     };
   }, [campaign?.status, campaignId, loadCampaign]);
 
-  async function handleStart(rerun = false) {
+  async function handleStart(
+    rerun = false,
+    fromStage?: "clean" | "company_fit" | "title_fit"
+  ) {
     setActionLoading(true);
     setError(null);
     setNotice(rerun ? "Resetting and starting qualification..." : "Starting qualification...");
@@ -345,7 +349,10 @@ export default function CampaignDetailPage() {
       const res = await fetch(`/api/campaigns/${campaignId}/start`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ rerun }),
+        body: JSON.stringify({
+          rerun,
+          ...(fromStage ? { fromStage } : {}),
+        }),
       });
       const data = await res.json();
       if (!res.ok) {
@@ -394,7 +401,10 @@ export default function CampaignDetailPage() {
     }
   }
 
-  async function handleSavePrompts(rerunAfterSave = false) {
+  async function handleSavePrompts(
+    rerunAfterSave = false,
+    fromStage?: "clean" | "company_fit" | "title_fit"
+  ) {
     setSavingPrompts(true);
     setError(null);
     try {
@@ -411,13 +421,20 @@ export default function CampaignDetailPage() {
       setCampaign(data.campaign);
       setNotice("Prompts saved.");
       if (rerunAfterSave) {
-        await handleStart(true);
+        await handleStart(true, fromStage);
       }
     } catch (err) {
       setError(err instanceof Error ? err.message : "Save failed");
     } finally {
       setSavingPrompts(false);
     }
+  }
+
+  async function handleApplyPromptLab(type: "company" | "title") {
+    await handleSavePrompts(
+      true,
+      type === "company" ? "company_fit" : "title_fit"
+    );
   }
 
   async function handleUploadAdditionalCsv(file: File) {
@@ -840,6 +857,14 @@ export default function CampaignDetailPage() {
                 onChange={(e) => setCompanyPromptDraft(e.target.value)}
                 className="mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-6 text-slate-700 outline-none focus:border-blue-400 focus:bg-white"
               />
+              <PromptLabPanel
+                campaignId={campaignId}
+                type="company"
+                promptValue={companyPromptDraft}
+                isProcessing={progress.status === "processing"}
+                hasScoredData={counts.uniqueCompaniesScored > 0}
+                onApplyAndRerun={handleApplyPromptLab}
+              />
             </section>
 
             <section className="rounded-xl border border-slate-200 bg-white p-5">
@@ -858,6 +883,14 @@ export default function CampaignDetailPage() {
                 onChange={(e) => setTitlePromptDraft(e.target.value)}
                 className="mt-4 w-full rounded-lg border border-slate-200 bg-slate-50 p-3 text-xs leading-6 text-slate-700 outline-none focus:border-blue-400 focus:bg-white"
               />
+              <PromptLabPanel
+                campaignId={campaignId}
+                type="title"
+                promptValue={titlePromptDraft}
+                isProcessing={progress.status === "processing"}
+                hasScoredData={counts.uniqueTitlesScored > 0}
+                onApplyAndRerun={handleApplyPromptLab}
+              />
             </section>
           </div>
 
@@ -873,7 +906,11 @@ export default function CampaignDetailPage() {
             </button>
             <button
               type="button"
-              disabled={savingPrompts || counts.totalImported === 0}
+              disabled={
+                savingPrompts ||
+                progress.status === "processing" ||
+                counts.totalImported === 0
+              }
               onClick={() => handleSavePrompts(true)}
               className="inline-flex items-center gap-2 rounded-lg bg-[#172554] px-4 py-2.5 text-xs font-semibold text-white hover:bg-[#1e3a8a] disabled:opacity-50"
             >

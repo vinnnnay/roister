@@ -1,6 +1,8 @@
 import { sql } from "drizzle-orm";
 import { withPoolTx } from "@/db/client";
 
+type PoolTx = Parameters<Parameters<typeof withPoolTx>[0]>[0];
+
 export const POSTGRES_EMAIL_REGEX = String.raw`^[^]@.<>()[,;:"\s]+(\.[^]@.<>()[,;:"\s]+)*@[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?(\.[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?)*\.[a-z]{2,}$`;
 
 export interface PreprocessSummary {
@@ -9,6 +11,48 @@ export interface PreprocessSummary {
   duplicateDropped: number;
   remainingPending: number;
   uniqueCompaniesSeeded: number;
+}
+
+/**
+ * Seeds company_fit_results from all currently pending leads in a campaign.
+ */
+export async function seedCompanyFitWorkItems(
+  tx: PoolTx,
+  campaignId: string
+): Promise<number> {
+  const seedRes = await tx.execute(sql`
+    INSERT INTO company_fit_results (
+      campaign_id,
+      company_key,
+      company_name,
+      company_domain,
+      industry,
+      employee_count,
+      location,
+      description,
+      status
+    )
+    SELECT DISTINCT ON (company_key)
+      campaign_id,
+      company_key,
+      company_name,
+      company_domain,
+      industry,
+      employee_count,
+      location,
+      description,
+      'pending'
+    FROM leads
+    WHERE campaign_id = ${campaignId}::uuid
+      AND status = 'pending'
+      AND company_key IS NOT NULL
+    ORDER BY company_key,
+      (CASE WHEN description IS NOT NULL THEN 0 ELSE 1 END),
+      (CASE WHEN industry IS NOT NULL THEN 0 ELSE 1 END),
+      row_index ASC
+    ON CONFLICT (campaign_id, company_key) DO NOTHING
+  `);
+  return Number(seedRes.rowCount ?? 0);
 }
 
 /**
@@ -72,38 +116,7 @@ export async function runPreprocessing(
     `);
 
     // 4. Seed unique companies for remaining pending leads
-    const seedRes = await tx.execute(sql`
-      INSERT INTO company_fit_results (
-        campaign_id,
-        company_key,
-        company_name,
-        company_domain,
-        industry,
-        employee_count,
-        location,
-        description,
-        status
-      )
-      SELECT DISTINCT ON (company_key)
-        campaign_id,
-        company_key,
-        company_name,
-        company_domain,
-        industry,
-        employee_count,
-        location,
-        description,
-        'pending'
-      FROM leads
-      WHERE campaign_id = ${campaignId}::uuid
-        AND status = 'pending'
-        AND company_key IS NOT NULL
-      ORDER BY company_key,
-        (CASE WHEN description IS NOT NULL THEN 0 ELSE 1 END),
-        (CASE WHEN industry IS NOT NULL THEN 0 ELSE 1 END),
-        row_index ASC
-      ON CONFLICT (campaign_id, company_key) DO NOTHING
-    `);
+    const uniqueCompaniesSeeded = await seedCompanyFitWorkItems(tx, campaignId);
 
     const countRes = await tx.execute<{ cnt: string }>(sql`
       SELECT count(*)::text AS cnt
@@ -124,7 +137,7 @@ export async function runPreprocessing(
       malformedDropped: Number(malformedRes.rowCount ?? 0),
       duplicateDropped: Number(dupRes.rowCount ?? 0),
       remainingPending: Number(countRes.rows[0]?.cnt ?? 0),
-      uniqueCompaniesSeeded: Number(seedRes.rowCount ?? 0),
+      uniqueCompaniesSeeded,
     };
   });
 }

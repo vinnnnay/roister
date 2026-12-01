@@ -35,6 +35,52 @@ export interface StageTickResult {
   retryAfterSeconds?: number;
 }
 
+type PoolTx = Parameters<Parameters<typeof withPoolTx>[0]>[0];
+
+/**
+ * Drops blank titles on pending company-fit leads and seeds title_fit_results
+ * for all distinct normalized non-blank titles.
+ */
+export async function seedTitleFitWorkItems(
+  tx: PoolTx,
+  campaignId: string
+): Promise<void> {
+  // Blank titles are treated as no_fit
+  await tx.execute(sql`
+    UPDATE leads
+    SET title_fit = 'no_fit',
+        status = 'dropped',
+        drop_reason = 'title_no_fit'
+    WHERE campaign_id = ${campaignId}::uuid
+      AND status = 'pending'
+      AND company_fit = 'fit'
+      AND (title IS NULL OR btrim(title) = '')
+  `);
+
+  // Seed unique normalized titles for remaining company-fit leads
+  await tx.execute(sql`
+    INSERT INTO title_fit_results (
+      campaign_id,
+      normalized_title,
+      sample_title,
+      status
+    )
+    SELECT DISTINCT ON (lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')))
+      campaign_id,
+      lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')) AS normalized_title,
+      btrim(title) AS sample_title,
+      'pending'
+    FROM leads
+    WHERE campaign_id = ${campaignId}::uuid
+      AND status = 'pending'
+      AND company_fit = 'fit'
+      AND title IS NOT NULL
+      AND btrim(title) <> ''
+    ORDER BY lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')), row_index ASC
+    ON CONFLICT (campaign_id, normalized_title) DO NOTHING
+  `);
+}
+
 export async function runCompanyFitTick(
   campaignId: string,
   companyPrompt: string | null,
@@ -114,40 +160,7 @@ export async function runCompanyFitTick(
           AND c.fit IS NOT NULL
       `);
 
-      // Blank titles are treated as no_fit
-      await tx.execute(sql`
-        UPDATE leads
-        SET title_fit = 'no_fit',
-            status = 'dropped',
-            drop_reason = 'title_no_fit'
-        WHERE campaign_id = ${campaignId}::uuid
-          AND status = 'pending'
-          AND company_fit = 'fit'
-          AND (title IS NULL OR btrim(title) = '')
-      `);
-
-      // Seed unique normalized titles for remaining company-fit leads
-      await tx.execute(sql`
-        INSERT INTO title_fit_results (
-          campaign_id,
-          normalized_title,
-          sample_title,
-          status
-        )
-        SELECT DISTINCT ON (lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')))
-          campaign_id,
-          lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')) AS normalized_title,
-          btrim(title) AS sample_title,
-          'pending'
-        FROM leads
-        WHERE campaign_id = ${campaignId}::uuid
-          AND status = 'pending'
-          AND company_fit = 'fit'
-          AND title IS NOT NULL
-          AND btrim(title) <> ''
-        ORDER BY lower(regexp_replace(btrim(title), '[[:space:]]+', ' ', 'g')), row_index ASC
-        ON CONFLICT (campaign_id, normalized_title) DO NOTHING
-      `);
+      await seedTitleFitWorkItems(tx, campaignId);
 
       await tx.execute(sql`
         UPDATE campaigns

@@ -16,6 +16,7 @@ A scalable, ICP-driven lead qualification and data-cleaning pipeline built for s
 - [Key Features](#key-features)
 - [Architecture](#architecture)
 - [Pipeline Stages & Rules](#pipeline-stages--rules)
+- [Prompt Lab](#prompt-lab)
 - [Scalability & Reliability](#scalability--reliability)
 - [API Endpoints](#api-endpoints)
 - [Project Structure](#project-structure)
@@ -71,6 +72,17 @@ flowchart LR
 
 ---
 
+## Prompt Lab
+
+In a campaign's **Prompts** tab, **Prompt Lab** lets you dry-run an edited company-fit or title-fit prompt before committing to a full re-run:
+
+- Click **Test on sample** under either prompt textarea to evaluate up to 50 random already-scored unique companies (or unique normalized titles from company-fit leads) using the draft prompt without writing to the database.
+- Inspect the summary (`X flip to fit, Y flip to no_fit, Z unchanged, sample of N`) and the comparison table of flipped items (plus unchanged examples) with `fit` / `no_fit` badges and reasons, or click **Re-sample** for a fresh random sample.
+- Click **Apply and re-run** to save the draft prompt, clear cached results for that stage and downstream stages only (preserving preprocessing and, for title edits, company-fit results), and restart the state-machine tick loop from that stage.
+- Sample testing is rate-limited per campaign (6 tests/minute) and disabled while a campaign is actively processing.
+
+---
+
 ## Scalability & Reliability
 
 - **No Full-File Server Uploads:** Papaparse parses CSVs client-side and sends ~1,000-row chunks with idempotent `ON CONFLICT DO NOTHING` on `(campaign_id, row_index)`.
@@ -91,7 +103,8 @@ flowchart LR
 | `POST` | `/api/campaigns/:id/import` | Bulk-insert a CSV chunk and record parse errors |
 | `POST` | `/api/campaigns/:id/icp` | Extract ICP PDF text and generate editable prompts |
 | `PATCH` | `/api/campaigns/:id/prompts` | Save edited company-fit and title-fit prompts |
-| `POST` | `/api/campaigns/:id/start` | Snapshot prompts, run preprocessing (or full reset with `{ rerun: true }`), and start |
+| `POST` | `/api/campaigns/:id/prompts/test` | Dry-run a draft prompt on a random sample (`company` or `title`) without DB writes |
+| `POST` | `/api/campaigns/:id/start` | Snapshot prompts, run preprocessing (or staged reset via `fromStage`), and start |
 | `POST` | `/api/campaigns/:id/tick` | Execute one idempotent batch of the active stage |
 | `POST` | `/api/campaigns/:id/pause` | Pause processing cleanly at the next batch boundary |
 | `POST` | `/api/campaigns/:id/resume` | Resume a paused campaign from its current stage |
@@ -124,6 +137,7 @@ flowchart LR
 │   │   └── api/campaigns/...    # Next.js App Router API route handlers
 │   ├── components/
 │   │   ├── AppShell.tsx
+│   │   ├── PromptLabPanel.tsx
 │   │   └── StatusBadge.tsx
 │   ├── db/
 │   │   ├── client.ts            # neon-http + Pool transaction helper
@@ -134,11 +148,12 @@ flowchart LR
 │       ├── csv/                 # Header alias mapping & browser chunk uploader
 │       ├── llm/                 # Gemini client, fallback chain, Zod schemas, meta-prompts
 │       ├── pdf/                 # unpdf text extraction
-│       └── pipeline/            # preprocess, company-fit, title-fit, post-checks, tick
+│       └── pipeline/            # preprocess, company-fit, title-fit, post-checks, prompt-lab, tick
 └── tests/
     ├── clean.test.ts
     ├── csv-map.test.ts
-    └── llm-batch.test.ts
+    ├── llm-batch.test.ts
+    └── prompt-lab.test.ts
 ```
 
 ---
