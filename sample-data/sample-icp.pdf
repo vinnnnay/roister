@@ -1,0 +1,54 @@
+%PDF-1.4
+1 0 obj
+<< /Type /Catalog /Pages 2 0 R >>
+endobj
+2 0 obj
+<< /Type /Pages /Kids [3 0 R] /Count 1 >>
+endobj
+3 0 obj
+<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>
+endobj
+4 0 obj
+<< /Length 1150 >>
+stream
+BT
+/F1 11 Tf
+50 760 Td
+16 TL
+(IDEAL CUSTOMER PROFILE \(ICP\) - ROISTER B2B TECH) Tj
+T* () Tj
+T* (1. Target Companies:) Tj
+T* (- Industries: B2B SaaS, Cloud Infrastructure, Developer Tools, FinTech SaaS, Enterprise Software.) Tj
+T* (- Company Size: 20 to 2,000 employees.) Tj
+T* (- Geography: United States, Canada, United Kingdom, European Union, Singapore, Australia.) Tj
+T* (- Characteristics: Product-led or engineering-driven software companies building APIs or cloud platforms.) Tj
+T* () Tj
+T* (2. Company Exclusions:) Tj
+T* (- Marketing/creative agencies, consultancies, local retail, hospitality, non-profits, solo freelancers.) Tj
+T* (- Companies with missing description and missing industry should be marked no_fit \(insufficient data\).) Tj
+T* () Tj
+T* (3. Target Decision-Maker Titles:) Tj
+T* (- C-Suite & VP: CTO, Chief Technology Officer, VP of Engineering, VP Platform.) Tj
+T* (- Directors & Heads: Head of Engineering, Head of Platform, Director of Engineering, Engineering Manager.) Tj
+T* () Tj
+T* (4. Title Exclusions:) Tj
+T* (- Marketing, Sales, HR, Legal, Finance, Administrative Assistants, Interns, Students, Consultants.) Tj
+ET
+endstream
+endobj
+5 0 obj
+<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>
+endobj
+xref
+0 6
+0000000000 65535 f 
+0000000009 00000 n 
+0000000058 00000 n 
+0000000115 00000 n 
+0000000241 00000 n 
+0000001443 00000 n 
+trailer
+<< /Size 6 /Root 1 0 R >>
+startxref
+1513
+%%EOF
